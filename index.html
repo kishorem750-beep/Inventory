@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>Jewellery Hisab</title>
+<meta name="claude:search" content="A mobile app for a gold and silver jewellery shop. Keep advance accounts that grow with small deposits, track jewellery stock by weight and purity, and make GST bills with CGST and SGST where the advance is deducted. Bills export as PDF or JPEG. Looks like a bill book.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yellowtail&display=swap">
+<style>
+@font-face{font-family:YT;src:url("fonts/Yellowtail-Regular.ttf")}
+:root{--bg:#EFF3F0;--card:#FFFFFF;--ink:#14261F;--mute:#5A6B63;--line:#CFDAD3;--acc:#0F5A45;--accfg:#fff;--red:#B8302A;--gold:#8A6208;--grn:#1B7A4B;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1A15;--card:#172720;--ink:#E6F0EA;--mute:#98AFA3;--line:#2B4237;--acc:#5FD0A4;--accfg:#0E1A15;--red:#FF8B83;--gold:#E8BE5A;--grn:#6BD79B}}
+:root[data-theme="dark"]{--bg:#0E1A15;--card:#172720;--ink:#E6F0EA;--mute:#98AFA3;--line:#2B4237;--acc:#5FD0A4;--accfg:#0E1A15;--red:#FF8B83;--gold:#E8BE5A;--grn:#6BD79B}
+*{box-sizing:inherit}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "IBM Plex Sans","Noto Sans Bengali",system-ui,sans-serif;padding-bottom:76px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:14px 16px 8px;z-index:5;display:flex;justify-content:space-between;align-items:center}
+h1{font-size:20px;margin:0}h3{margin:0 0 10px}main{padding:0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center}.row>div{flex:1}
+.mute{color:var(--mute);font-size:13px}.b{font-weight:600}.gold{color:var(--gold);font-weight:600}
+button{font:inherit;border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:6px;padding:8px 12px;min-height:40px}
+button.p{background:var(--acc);color:var(--accfg)}button.d{border-color:var(--red);color:var(--red)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{font:inherit;width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);margin:3px 0 9px}
+label{font-size:13px;color:var(--mute)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;border:0;border-radius:0;min-height:56px;color:var(--mute)}nav button.on{color:var(--acc);font-weight:700;box-shadow:inset 0 3px var(--acc)}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid currentColor}
+.open{color:var(--gold)}.settled{color:var(--grn)}.low{color:var(--red)}
+.chips{display:flex;gap:6px;margin-bottom:10px}.chips button{min-height:34px;padding:4px 12px}.chips .p{background:var(--acc)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.filebtn{display:block;border:1px solid var(--acc);color:var(--acc);border-radius:6px;padding:9px 12px;text-align:center;margin-bottom:8px;font-size:15px}
+.sheet{position:fixed;inset:0;background:rgba(6,16,12,.55);z-index:20;display:flex;align-items:flex-end}
+.sheet>div{background:var(--bg);width:100%;max-height:92%;overflow:auto;padding:16px 14px calc(18px + env(safe-area-inset-bottom,0px));border-radius:12px 12px 0 0}
+.bill{background:#fff;color:#111;border:1px solid #999;padding:14px;font-size:13px}
+.bill .r{display:flex;justify-content:space-between;gap:8px}.bill .s{font-size:11px;color:#444}.bill hr{border:0;border-top:1px dashed #777}.bill .red{color:#B8302A}.bill .c{text-align:center}
+</style>
+</head>
+<body>
+<header><h1 id="ttl"></h1><button id="act" class="p"></button></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<div id="sh"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RK=['Gold 24K','Gold 22K','Gold 18K','Gold 14K','Gold 9K','Silver 999','Silver 925'];
+let S={shop:{},items:[],adv:[],bills:[],log:[],seq:{b:0}};
+try{const r=localStorage.getItem('jwlhisab');if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+const DEF={name:'The Swarnadeep Jewellers',addr:'99A, Bidhan Sarani, Kolkata - 700 004, (Near Shyambazar Tram Depot)',phone:'98302 65915',ph2:'2554 0861',gstin:'19ADXPG0405B1ZU',hsn:'7113',sh:'SH/8175 dt. 15/11/95',vat:'19371261035',tag:'Gold, Diamond & Silver Ornaments Maker',tag2:'Guinea Gold Ornaments Seller & Order Supplier',closed:'Shop Close : Sunday Full & Monday upto 1-30 P.M.',hm:90,nb:1,cgst:1.5,sgst:1.5};
+for(const k in DEF)if(S.shop[k]===undefined||S.shop[k]==='')S.shop[k]=DEF[k];
+if(!S.shop.rates)S.shop.rates={};
+const SF=[['name','Dokaner nam'],['tag','Tagline (bill)'],['tag2','Tagline (order form)'],['addr','Address'],['phone','Mobile'],['ph2','Landline'],['gstin','GST No'],['hsn','HSN code'],['sh','SH no'],['vat','VAT no'],['closed','Shop close note']];
+const FIN={'Gold 24K':'999','Gold 22K':'916','Gold 18K':'750','Gold 14K':'585','Gold 9K':'375','Silver 999':'999','Silver 925':'925'};
+function words(n){n=Math.round(n);if(!n)return 'Zero only';const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],t=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];const two=x=>x<20?a[x]:t[Math.floor(x/10)]+(x%10?' '+a[x%10]:'');const o=[];[[1e7,'Crore'],[1e5,'Lakh'],[1e3,'Thousand'],[100,'Hundred']].forEach(([v,nm])=>{if(n>=v){o.push(two(Math.floor(n/v))+' '+nm);n%=v}});if(n)o.push(two(n));return o.join(' ')+' only'}
+const save=()=>{try{localStorage.setItem('jwlhisab',JSON.stringify(S))}catch(e){}};
+const n2=n=>(+n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const inr=n=>'₹'+n2(n);
+const iso=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const fmt=d=>new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+const tot=a=>a.dep.reduce((x,d)=>x+d.a,0);
+let tab='adv',sf='in',PH={},phd;
+const idb=()=>new Promise((res,rej)=>{try{const r=indexedDB.open('jwlphotos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+const idbDo=async(mode,f)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('p',mode),q=f(t.objectStore('p'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})};
+async function loadPh(){try{const ks=await idbDo('readonly',o=>o.getAllKeys()),vs=await idbDo('readonly',o=>o.getAll());ks.forEach((k,j)=>PH[k]=vs[j]);render()}catch(e){}}
+const tabs=[['adv','Advance'],['stock','Stock'],['bills','Bills'],['shop','Shop']];
+function go(t){tab=t;render()}
+function sheet(h){$('#sh').innerHTML=h?`<div class="sheet"><div>${h}</div></div>`:''}
+function msg(t){sheet(`<p class="b">${esc(t)}</p><button class="p" onclick="sheet()">OK</button>`)}
+function render(){
+ $('#nav').innerHTML=tabs.map(t=>`<button class="${tab==t[0]?'on':''}" onclick="go('${t[0]}')">${t[1]}</button>`).join('');
+ const m=$('#main'),a=$('#act');a.style.display='';
+ if(tab=='adv'){$('#ttl').textContent='Advance accounts';a.textContent='+ New advance';a.onclick=newAdv;
+  m.innerHTML=S.adv.length?S.adv.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div class="card"><div class="row"><span class="b">Adv no ${esc(x.no)}</span><span class="tag ${x.status}">${x.status}</span></div>
+  <div>${esc(x.name)} · ${esc(x.phone)}</div><div class="row" style="margin-top:4px"><span class="gold">Joma ${inr(tot(x))}</span><span class="mute">${x.dep.length} bar${x.dep.length?' · last '+fmt(x.dep[x.dep.length-1].d):''}</span></div>
+  <div class="btns">${x.status=='open'?`<button onclick="dep(${i})">+ Joma</button><button onclick="deps(${i})">Joma list</button><button class="p" onclick="settle(${i})">Item pochondo, bill</button>`:`<button onclick="deps(${i})">Joma list</button><button class="p" onclick="showBill(${x.bill})">View bill</button>`}</div></div>`).join(''):'<p class="mute">Kono advance account nei. Upore New advance chape customer er advance no soho khulun.</p>'}
+ if(tab=='stock'){$('#ttl').textContent='Stock';a.textContent='+ New item';a.onclick=()=>itemForm();
+  const c=[['in','In stock'],['sold','Sold'],['all','All']];
+  const L=S.items.map((x,i)=>[x,i]).filter(([x])=>sf=='all'||(sf=='in')==(x.qty>0)).reverse();
+  m.innerHTML=`<div class="chips">${c.map(k=>`<button class="${sf==k[0]?'p':''}" onclick="sf='${k[0]}';render()">${k[1]}</button>`).join('')}</div>`+(L.length?L.map(([x,i])=>{const o=S.log.filter(l=>l.id==x.id&&l.t=='out').pop();const r=S.shop.rates[x.purity];
+  return `<div class="card">${PH[x.id]?`<img src="${PH[x.id]}" alt="" onclick="showPh('${x.id}')" style="float:right;width:72px;height:72px;object-fit:cover;border-radius:6px;margin:0 0 6px 10px">`:''}<div class="row"><span class="b">${esc(x.name)}</span><span class="b ${x.qty>0?'':'low'}">${x.qty>0?x.qty+' pc':'Sold'}</span></div>
+  <div class="mute">Tag ${esc(x.tag)}${x.huid?' · HUID '+esc(x.huid):''} · ${esc(x.purity)}</div><div class="mute">Gross ${x.gross||x.wt} g · Stone ${x.stone||0} g · Net ${x.wt} g · making ${x.mk}%${x.dv?' · diamond/stone '+inr(x.dv):''}</div>
+  ${r?`<div class="gold">Aajker dam ~ ${inr(x.wt*r*(1+x.mk/100)+(x.dv||0))} (GST chhara)</div>`:''}
+  ${o?`<div class="mute">Sell hoyeche ${fmt(o.d)} · ${esc(o.ref)}</div>`:''}
+  <div class="btns" style="clear:both"><button onclick="itemForm(${i})">Edit</button></div></div>`}).join(''):'<p class="mute">Ekhane kichu nei.</p>')}
+ if(tab=='bills'){$('#ttl').textContent='Bills';a.textContent='+ Direct bill';a.onclick=directBill;
+  m.innerHTML=S.bills.length?S.bills.map((b,i)=>[b,i]).reverse().map(([b,i])=>`<div class="card" onclick="showBill(${i})"><div class="row"><span class="b">${b.no}</span><span class="b">${inr(b.total)}</span></div><div class="mute">${esc(b.cname)||'Direct sale'} · ${fmt(b.date)}${b.adv?' · Adv '+esc(b.adv):''}</div><div class="mute">${b.advAmt>0?'Advance '+inr(b.advAmt)+' kata · '+(b.due>=0?'baki '+inr(b.due):'advance baki '+inr(-b.due)):'Direct bill'+(b.note?' · '+esc(b.note):'')}</div></div>`).join(''):'<p class="mute">Bill korle ekhane jomba hobe.</p>'}
+ if(tab=='shop'){$('#ttl').textContent='Shop details';a.style.display='none';const s=S.shop;
+  m.innerHTML=`<div class="card">${SF.map(([k,l])=>`<label>${l}</label><input id="f_${k}" value="${esc(s[k])}">`).join('')}<div class="row"><div><label>Hall mark charge (proti piece ₹)</label><input id="f_hm" type="number" value="${s.hm}"></div><div><label>Porer bill no</label><input id="f_nb" type="number" value="${s.nb}"></div></div><div class="row"><div><label>CGST %</label><input id="f_cgst" type="number" step="0.01" value="${s.cgst}"></div><div><label>SGST %</label><input id="f_sgst" type="number" step="0.01" value="${s.sgst}"></div></div><h3>Aajker rate (proti gram)</h3>${RK.map((k,j)=>`<label>${k}</label><input id="rt${j}" type="number" inputmode="decimal" value="${s.rates[k]||''}">`).join('')}<button class="p" onclick="saveShop()">Save</button></div><div class="card"><h3>Backup</h3><button onclick="backup()">Data backup file banan</button><label class="filebtn" style="margin-top:10px">Backup theke data ferot nin<input type="file" accept=".json,application/json" onchange="restore(this)" style="display:none"></label></div><p class="mute">Hall mark charge proti piece e bill er amount e jog hoy, tar upor CGST ar SGST lage. Data ei phone er browser e save thake.</p>`}
+}
+function saveShop(){SF.forEach(([k])=>S.shop[k]=$('#f_'+k).value.trim());['hm','nb','cgst','sgst'].forEach(k=>S.shop[k]=+$('#f_'+k).value||0);RK.forEach((k,j)=>S.shop.rates[k]=+$('#rt'+j).value||0);save();msg('Saved')}
+function newAdv(){const nx=(()=>{const l=S.adv.length?S.adv[S.adv.length-1].no:'OB-99',m=String(l).match(/^(.*?)(\d+)$/);return m?m[1]+(+m[2]+1):l+'1'})();
+ sheet(`<h3>New advance account</h3><label>Order Book no (jemon OB-100)</label><input id="an" value="${nx}"><label>Customer er nam</label><input id="ac"><label>Phone</label><input id="ap" inputmode="tel"><label>Address</label><textarea id="aa" rows="2"></textarea>
+ <label>Order description (ki gohona)</label><input id="ads" placeholder="1 pc mangalsutra"><div class="row"><div><label>Purity</label><select id="apu">${RK.map(k=>`<option ${k=='Gold 22K'?'selected':''}>${k}</option>`).join('')}</select></div><div><label>Rate of gold</label><input id="ar" type="number" inputmode="decimal" value="${S.shop.rates['Gold 22K']||''}"></div></div>
+ <div class="row"><div><label>Approx weight (g)</label><input id="aw" type="number" step="0.001" inputmode="decimal"></div><div><label>Delivery tarikh</label><input id="adl" type="date"></div></div><label>Gold jama (purono gold thakle)</label><input id="ag">
+ <label>Prothom joma (na thakle khali)</label><input id="av" type="number" inputmode="decimal"><label>Tarikh</label><input id="ad" type="date" value="${iso()}"><div class="row"><button onclick="sheet()">Cancel</button><button class="p" onclick="saveAdv()">Save</button></div>`)}
+function saveAdv(){const no=$('#an').value.trim(),nm=$('#ac').value.trim();if(!no||!nm){msg('Advance no ar customer er nam lagbe.');return}
+ if(S.adv.some(x=>x.no==no)){msg('Ei advance no age thekei ache.');return}
+ const v=+$('#av').value;S.adv.push({no,name:nm,phone:$('#ap').value.trim(),addr:$('#aa').value.trim(),desc:$('#ads').value.trim(),purity:$('#apu').value,rate:+$('#ar').value||0,wt:+$('#aw').value||0,deliv:$('#adl').value,gold:$('#ag').value.trim(),status:'open',dep:v>0?[{d:$('#ad').value||iso(),a:v}]:[]});save();render();if(v>0)slip(S.adv.length-1,0);else sheet()}
+function dep(i){const a=S.adv[i];sheet(`<h3>Adv ${esc(a.no)}: joma</h3><div class="mute">Ekhon porjonto joma ${inr(tot(a))}</div><label>Koto taka</label><input id="dv" type="number" inputmode="decimal"><label>Tarikh</label><input id="dd" type="date" value="${iso()}"><div class="row"><button onclick="sheet()">Cancel</button><button class="p" onclick="doDep(${i})">Joma korun</button></div>`)}
+function doDep(i){const v=+$('#dv').value;if(!(v>0))return;const o={d:$('#dd').value||iso(),a:v},A=S.adv[i].dep;A.push(o);A.sort((x,y)=>x.d<y.d?-1:1);save();render();slip(i,A.indexOf(o))}
+function deps(i){const a=S.adv[i];sheet(`<h3>Adv ${esc(a.no)}: ${esc(a.name)}</h3>${a.dep.length?a.dep.map((d,k)=>`<div class="card row"><label style="display:flex;gap:10px;align-items:center;margin:0;color:var(--ink)"><input type="checkbox" id="ck${k}" style="width:auto;margin:0"><div><span class="b">${inr(d.a)}</span><div class="mute">${fmt(d.d)}</div></div></label><div class="btns" style="margin:0"><button onclick="slip(${i},${k})">Order slip</button>${a.status=='open'?`<button class="d" onclick="delDep(${i},${k})">✕</button>`:''}</div></div>`).join(''):'<p class="mute">Kono joma nei.</p>'}<button class="p" onclick="comb(${i})">Ekta slip (tick kora joma gulor, kichu tick na korle sob joma er)</button><br><br><div class="row b"><span>Total joma</span><span class="gold">${inr(tot(a))}</span></div><br><button class="p" onclick="sheet()">Close</button>`)}
+function comb(i){const a=S.adv[i];let ks=a.dep.map((d,k)=>k).filter(k=>$('#ck'+k)&&$('#ck'+k).checked);if(!ks.length)ks=a.dep.map((d,k)=>k);if(ks.length)slip(i,ks)}
+function delDep(i,k){S.adv[i].dep.splice(k,1);save();deps(i);render()}
+function itemForm(i){phd=undefined;const x=S.items[i]||{tag:'',huid:'',name:'',purity:'Gold 22K',gross:'',stone:'',wt:'',mk:12,dct:'',dv:'',qty:1};const g=x.gross||x.wt||'';
+ sheet(`<h3>${S.items[i]?'Edit item':'New item'}</h3><div class="row" style="margin-bottom:8px;align-items:flex-start"><img id="fph" alt="" src="${PH[x.id]||''}" style="width:96px;height:96px;flex:none;object-fit:cover;border-radius:6px;background:var(--card);border:1px solid var(--line);${PH[x.id]?'':'visibility:hidden'}"><div><label class="filebtn">Photo tolo / gallery theke nin<input type="file" accept="image/*" onchange="pickPh(this)" style="display:none"></label><button class="d" onclick="phd=null;$('#fph').style.visibility='hidden'">Photo muchhe din</button></div></div><label>Tag no</label><input id="ft" value="${esc(x.tag)}"><label>HUID no</label><input id="fh" value="${esc(x.huid)}" autocapitalize="characters"><label>Item er nam (ring, chain, set, churi...)</label><input id="fn" value="${esc(x.name)}"><label>Metal ar purity</label><select id="fp">${RK.map(k=>`<option ${k==x.purity?'selected':''}>${k}</option>`).join('')}</select>
+ <div class="row"><div><label>Gross weight (g)</label><input id="fg" type="number" step="0.001" inputmode="decimal" value="${g}" oninput="nw()"></div><div><label>Stone weight (g)</label><input id="fs" type="number" step="0.001" inputmode="decimal" value="${x.stone||''}" oninput="nw()"></div></div>
+ <div class="card row"><span>Net weight (gross - stone)</span><b id="fnw">${x.wt||0} g</b></div><label>Making charge %</label><input id="fm" type="number" step="0.01" value="${x.mk}">
+ <div class="row"><div><label>Diamond (carat)</label><input id="fc" type="number" step="0.01" inputmode="decimal" value="${x.dct||''}"></div><div><label>Diamond/stone dam (₹)</label><input id="fd" type="number" inputmode="decimal" value="${x.dv||''}"></div></div><label>Koyta piece</label><input id="fq" type="number" value="${x.qty}"><div class="row"><button onclick="sheet()">Cancel</button><button class="p" onclick="saveItem(${S.items[i]?i:-1})">Save</button></div>`)}
+function nw(){const n=(+$('#fg').value||0)-(+$('#fs').value||0);$('#fnw').textContent=(n>0?+n.toFixed(3):0)+' g'}
+function pickPh(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,720/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);phd=c.toDataURL('image/jpeg',.78);const p=$('#fph');p.src=phd;p.style.visibility='visible'};im.onerror=()=>msg('Photo khola gelo na.');im.src=r.result};r.readAsDataURL(f)}
+function showPh(id){sheet(`<img alt="" src="${PH[id]}" style="width:100%;border-radius:6px"><br><br><button class="p" onclick="sheet()">Close</button>`)}
+function saveItem(i){const n=$('#fn').value.trim(),g=+$('#fg').value||0,st=+$('#fs').value||0,w=+(g-st).toFixed(3);
+ if(!n||!(g>0)){msg('Nam ar gross weight lagbe.');return}if(!(w>0)){msg('Stone weight gross weight er cheye kom hote hobe.');return}
+ let x=S.items[i];if(!x){x={id:'i'+Date.now()};S.items.push(x);S.log.push({d:iso(),id:x.id,t:'in',q:+$('#fq').value||1,ref:'Stock in'})}
+ Object.assign(x,{tag:$('#ft').value.trim(),huid:$('#fh').value.trim().toUpperCase(),name:n,purity:$('#fp').value,gross:g,stone:st,wt:w,mk:+$('#fm').value||0,dct:+$('#fc').value||0,dv:+$('#fd').value||0,qty:+$('#fq').value||0});save();if(phd!==undefined){if(phd){PH[x.id]=phd;idbDo('readwrite',o=>o.put(phd,x.id)).catch(()=>{})}else{delete PH[x.id];idbDo('readwrite',o=>o.delete(x.id)).catch(()=>{})}}sheet();render()}
+let dr=null;
+const cur=()=>dr.i<0?{no:'',name:dr.cust.name.trim(),phone:dr.cust.phone.trim(),addr:dr.cust.addr.trim(),dep:[]}:S.adv[dr.i];
+const amt=l=>l.wt*l.rate*(1+l.mk/100)+(l.dv||0);
+function calc(lines,adv,total){const cg=S.shop.cgst,sg=S.shop.sgst,hm=lines.length*(+S.shop.hm||0);let la,s,c,g,t,tx;
+ if(total>0){t=+total;tx=+(t/(1+(cg+sg)/100)).toFixed(2);c=+(tx*cg/100).toFixed(2);g=+(t-tx-c).toFixed(2);s=+(tx-hm).toFixed(2);const v=lines.map(l=>l.wt*l.rate),sv=v.reduce((a,b)=>a+b,0);la=v.map(q=>+(sv>0?q+(s-sv)*q/sv:s/lines.length).toFixed(2));if(la.length)la[la.length-1]=+(s-la.slice(0,-1).reduce((a,b)=>a+b,0)).toFixed(2)}
+ else{la=lines.map(l=>+amt(l).toFixed(2));s=la.reduce((a,b)=>a+b,0);tx=s+hm;c=tx*cg/100;g=tx*sg/100;t=tx+c+g}
+ const raw=t-adv,gr=Math.round(raw);return{la,s,hm,c,g,t,adv,due:gr,ro:gr-raw,fixed:total>0}}
+function directBill(){if(!S.items.some(x=>x.qty>0)){msg('Stock e kono item nei. Age Stock tab e item jog korun.');return}dr={i:-1,lines:[],cust:{name:'',phone:'',addr:''}};settleUI()}
+function settle(i){dr={i,lines:[]};settleUI()}
+function settleUI(){const a=cur();const av=S.items.filter(x=>x.qty>0&&!dr.lines.some(l=>l.id==x.id));
+ sheet(`${dr.i<0?`<h3>Direct bill</h3><label>Customer er nam (na dilew hobe)</label><input value="${esc(dr.cust.name)}" oninput="dr.cust.name=this.value"><label>Phone</label><input inputmode="tel" value="${esc(dr.cust.phone)}" oninput="dr.cust.phone=this.value"><label>Address</label><input value="${esc(dr.cust.addr)}" oninput="dr.cust.addr=this.value">`:`<h3>Adv ${esc(a.no)}: ${esc(a.name)}</h3><div class="gold">Joma ${inr(tot(a))}</div>`}
+ <label>Item select korun (select korlei add hoye jabe)</label><select id="si" onchange="addL()"><option value="">-- item bechhe nin --</option>${av.map(x=>`<option value="${x.id}">${esc(x.tag)} ${esc(x.name)} · ${x.wt}g ${x.purity}</option>`).join('')}</select>
+ ${dr.lines.map((l,k)=>`<div class="card" style="margin-top:10px"><div class="row"><b>${esc(l.name)}</b><button class="d" onclick="rmL(${k})">✕</button></div><div class="mute">${l.purity}${l.huid?' · HUID '+esc(l.huid):''}</div><div class="mute">Gross ${l.gross} g − Stone ${l.stone} g = Net ${l.wt} g</div><div class="row"><div><label>Rate / gram</label><input type="number" inputmode="decimal" value="${l.rate}" oninput="upd(${k},'rate',this.value)"></div><div><label>Making %</label><input type="number" value="${l.mk}" oninput="upd(${k},'mk',this.value)"></div></div><label>Diamond/stone dam (₹)</label><input type="number" inputmode="decimal" value="${l.dv||0}" oninput="upd(${k},'dv',this.value)"></div>`).join('')}
+ <label style="display:block;margin-top:10px">Total bill amount (GST soho, Sub Total). Likhle baki sob ami adjust kore debo</label><input type="number" inputmode="decimal" value="${dr.total||''}" oninput="dr.total=+this.value||0;totUI()"><label>Payment mode</label><select onchange="dr.mode=this.value">${['Cash','UPI','Online','Card','Cheque'].map(m=>`<option ${m==(dr.mode||'Cash')?'selected':''}>${m}</option>`).join('')}</select><label>Payment note (card last 4 digit, UPI ref...)</label><input value="${esc(dr.note||'')}" oninput="dr.note=this.value"><div id="tot" class="card"></div><div id="derr" class="low b" style="margin:8px 0"></div><div class="row"><button onclick="sheet()">Cancel</button><button class="p" onclick="mkBill()">Make bill</button></div>`);totUI()}
+function addL(){const x=S.items.find(y=>y.id==$('#si').value);if(!x)return;dr.lines.push({id:x.id,tag:x.tag,name:x.name,purity:x.purity,gross:x.gross||x.wt,stone:x.stone||0,huid:x.huid||'',dct:x.dct||0,dv:x.dv||0,wt:x.wt,mk:x.mk,rate:S.shop.rates[x.purity]||0});settleUI()}
+function rmL(k){dr.lines.splice(k,1);settleUI()}
+function upd(k,f,v){dr.lines[k][f]=+v||0;totUI()}
+function totUI(){const k=calc(dr.lines,tot(cur()),dr.total);const R=(a,b,c)=>`<div class="row ${c||''}"><span>${a}</span><span>${b}</span></div>`;
+ $('#tot').innerHTML=R('Item total (gold + making)',inr(k.s))+R('Hall mark ('+dr.lines.length+' pc)',inr(k.hm))+R('CGST '+S.shop.cgst+'%',inr(k.c))+R('SGST '+S.shop.sgst+'%',inr(k.g))+R('Sub total',inr(k.t),'b')+R('Less advance','− '+inr(k.adv),'gold')+R('R/O',(k.ro>=0?'+':'−')+n2(Math.abs(k.ro)))+R(k.due>=0?'Grand total (customer er theke nin)':'Advance baki thakbe',inr(Math.abs(k.due)),'b')+(k.fixed&&k.s<dr.lines.reduce((a,l)=>a+l.wt*l.rate,0)-0.01?'<div class="low">Total amount gold value er cheye kom. Barie din.</div>':'')}
+const derr=t=>{const e=$('#derr');if(e)e.textContent=t};
+function mkBill(){if(!dr.lines.length){derr('Age upore dropdown theke ekta item select korun.');return}
+ if(dr.lines.some(l=>!(l.rate>0))){derr('Proti item e Rate / gram box e rate likhun (ba Shop tab e aajker rate din).');return}
+ const a=cur(),k=calc(dr.lines,tot(a),dr.total);if(k.fixed&&k.s<dr.lines.reduce((x,l)=>x+l.wt*l.rate,0)-0.01){derr('Total amount gold value er cheye kom. Barie din.');return}const no=String(S.shop.nb||1);S.seq.b++;S.shop.nb=(parseInt(no)||0)+1;
+ const lines=dr.lines.map((l,j)=>({tag:l.tag,name:l.name,purity:l.purity,huid:l.huid,gross:l.gross,stone:l.stone,dct:l.dct,dv:l.dv,wt:l.wt,rate:l.rate,mk:l.mk,amt:k.la[j]}));
+ dr.lines.forEach(l=>{const x=S.items.find(y=>y.id==l.id);x.qty-=1;S.log.push({d:iso(),id:x.id,t:'out',q:1,ref:'Bill '+no+' · '+a.name})});
+ S.bills.push({no,date:iso(),adv:a.no,cname:a.name,cphone:a.phone,caddr:a.addr,lines,deps:a.dep.map(d=>({d:d.d,a:d.a})),shop:JSON.parse(JSON.stringify(S.shop)),sub:k.s,hm:k.hm,cg:k.c,sg:k.g,total:k.t,advAmt:k.adv,ro:k.ro,due:k.due,note:[k.due>0?(dr.mode||'Cash'):'',dr.note].filter(Boolean).join(' - ')});
+ if(dr.i>=0){a.status='settled';a.bill=S.bills.length-1}save();render();showBill(S.bills.length-1)}
+const W=1240,BLUE='#1F2F8F',RED='#C0392B',INK='#111',HW='bold 22px sans-serif';
+function T(x,s,X,Y,o){o=o||{};x.font=o.f||'18px sans-serif';x.fillStyle=o.c||INK;x.textAlign=o.a||'left';x.fillText(String(s==null?'':s),X,Y,o.w)}
+const V=(x,s,X,Y,o)=>T(x,s,X,Y,Object.assign({f:HW,c:INK},o));
+const LB=(x,s,X,Y,o)=>T(x,s,X,Y,Object.assign({f:'bold 18px sans-serif',c:RED},o));
+function ln(x,a,b,c,d,w){x.strokeStyle=BLUE;x.lineWidth=w||1.5;x.beginPath();x.moveTo(a,b);x.lineTo(c,d);x.stroke()}
+function fld(x,lab,val,X,Y,X2){x.font='bold 18px sans-serif';const w=x.measureText(lab).width;LB(x,lab,X,Y);ln(x,X+w+6,Y+7,X2,Y+7,1);V(x,val,X+w+14,Y,{w:X2-X-w-20})}
+function wrap(x,t,mw){const o=[];let c='';String(t).split(' ').forEach(w=>{const n=c?c+' '+w:w;if(x.measureText(n).width>mw&&c){o.push(c);c=w}else c=n});if(c)o.push(c);return o}
+function base(H){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.strokeStyle=BLUE;x.lineWidth=3;x.strokeRect(20,20,W-40,H-40);return[c,x]}
+function head(x,sh,title,no,ono){const bill=title=='TAX INVOICE';
+ LB(x,'Ph. : '+(bill?'':(sh.ph2?sh.ph2+'  /  ':''))+sh.phone,50,62,{f:'bold 20px sans-serif'});
+ T(x,sh.name,W/2,126,{f:'50px Yellowtail,YT,cursive',c:RED,a:'center',w:600});
+ T(x,bill?sh.tag:sh.tag2,W/2,164,{f:'bold 22px sans-serif',a:'center',w:W-300});T(x,sh.addr,W/2,194,{f:'19px sans-serif',a:'center',w:W-300});
+ x.fillStyle=BLUE;x.beginPath();x.moveTo(82,84);x.lineTo(52,144);x.lineTo(112,144);x.closePath();x.fill();x.fillStyle='#fff';x.beginPath();x.moveTo(82,101);x.lineTo(66,134);x.lineTo(98,134);x.closePath();x.fill();x.fillStyle=RED;x.beginPath();x.arc(82,122,5,0,7);x.fill();T(x,'BIS',82,159,{f:'bold 13px sans-serif',c:BLUE,a:'center'});
+ x.strokeStyle=BLUE;x.lineWidth=2;x.strokeRect(122,84,150,60);T(x,'HALLMARKED GOLD',197,108,{f:'bold 14px sans-serif',c:RED,a:'center'});T(x,'BIS CERTIFIED',197,130,{f:'bold 14px sans-serif',c:BLUE,a:'center'});
+ LB(x,'No. :',W-300,62);V(x,no,W-240,64);
+ if(ono){x.strokeStyle=BLUE;x.lineWidth=2;x.strokeRect(W-300,78,260,40);LB(x,'Order No.:',W-292,106);V(x,ono,W-180,108)}
+ T(x,title,W/2,236,{f:'bold 24px sans-serif',a:'center'});ln(x,W/2-90,243,W/2+90,243,2)}
+function amc(x,v,Y,o){const cn=Math.round(Math.abs(v)*100);V(x,(v<0?'-':'')+Math.floor(cn/100).toLocaleString('en-IN'),1120,Y,Object.assign({a:'right'},o));V(x,String(cn%100).padStart(2,'0'),1160,Y,Object.assign({a:'center'},o))}
+function drawBill(b){const sh=b.shop,L=b.lines,RH=86,y0=446,y1=y0+Math.max(L.length,1)*RH,y2=y1+(b.advAmt>0?8:7)*36,H=Math.max(877,y2+190);
+ const[c,x]=base(H);head(x,sh,'TAX INVOICE',b.no,b.adv);
+ const ps=[...new Set(L.map(l=>FIN[l.purity]||l.purity))],rt=[...new Set(L.map(l=>l.rate))];
+ fld(x,'Name',b.cname,50,282,770);fld(x,'Date',fmt(b.date),800,282,1200);fld(x,'Address',b.caddr,50,326,770);fld(x,'Purity of Gold',ps.length==1?ps[0]:'As below',800,326,1200);fld(x,'Ph./',b.cphone,50,370,770);fld(x,'Rate of Gold',rt.length==1?n2(rt[0]).replace('.00',''):'As below',800,370,1200);
+ const cs=[50,125,505,595,685,805,950,1130,1190];ln(x,50,392,1190,392);ln(x,50,y0,1190,y0);ln(x,50,y1,1190,y1);ln(x,50,y2,1190,y2);
+ cs.forEach((v,j)=>{ln(x,v,392,v,y1);if([0,5,6,7,8].includes(j))ln(x,v,y1,v,y2)});
+ [['No. of','Pieces'],['DESCRIPTION'],['Gross','Weight'],['Net','Weight'],['Value of','Gold'],['Making/Other','Charges']].forEach((t,j)=>t.forEach((s,m)=>LB(x,s,(cs[j]+cs[j+1])/2,(t.length>1?414:428)+m*20,{a:'center',f:'bold 15px sans-serif'})));
+ LB(x,'Amount',1070,412,{a:'center',f:'bold 15px sans-serif'});LB(x,'Rs.',1040,436,{a:'center',f:'bold 14px sans-serif'});LB(x,'P.',1160,436,{a:'center',f:'bold 14px sans-serif'});
+ L.forEach((l,j)=>{const Y=y0+j*RH,val=l.wt*l.rate,mk=l.amt-val;if(j)ln(x,50,Y,1190,Y,.8);
+  V(x,'1',90,Y+38,{a:'center'});V(x,l.name+(l.tag?' ('+l.tag+')':''),133,Y+30,{w:365});if(l.huid)V(x,'HUID - '+l.huid,133,Y+58,{w:365});
+  T(x,(FIN[l.purity]||l.purity)+' @ '+n2(l.rate)+'/g'+(l.dv?'  + stone/diamond '+n2(l.dv):''),133,Y+78,{f:'14px sans-serif',c:'#444',w:365});
+  V(x,(+(l.gross||l.wt)).toFixed(3),590,Y+38,{a:'right'});V(x,(+l.wt).toFixed(3),680,Y+38,{a:'right'});V(x,n2(val),797,Y+38,{a:'right',w:112});V(x,n2(mk),942,Y+38,{a:'right',w:136});amc(x,l.amt,Y+38)});
+ const hm=b.hm||0,rw=[['Hall Mark',hm],['',b.sub+hm],['CGST '+sh.cgst+'%',b.cg],['SGST '+sh.sgst+'%',b.sg],['Sub Total',b.total],['Less Adv.',b.advAmt],['R/O',b.ro||0],[b.due<0?'Adv. Baki':'Grand Total',Math.abs(b.due)]].filter(r=>r[0]!='Less Adv.'||b.advAmt>0);
+ rw.forEach((r,j)=>{const Y=y1+j*36;if(j)ln(x,805,Y,1190,Y,1);LB(x,r[0],812,Y+25,{f:'bold 16px sans-serif'});if(r[0]||j==1)amc(x,r[1],Y+27,j==rw.length-1?{f:'bold 26px sans-serif'}:{})});
+ LB(x,'Rupees in Words',62,y1+28);x.font=HW;wrap(x,words(Math.abs(b.due)),720).slice(0,2).forEach((t,j)=>V(x,t,62,y1+62+j*30));
+ if(b.deps.length)T(x,'Advance (Order no '+b.adv+'):',62,y1+130,{f:'bold 15px sans-serif'});x.font='600 18px sans-serif';wrap(x,b.deps.map(d=>fmt(d.d)+' - '+n2(d.a)).join('   |   '),720).slice(0,3).forEach((t,j)=>V(x,t,62,y1+154+j*24,{f:'600 18px sans-serif'}));
+ if(b.note)V(x,'Payment: '+b.note,62,y2-14,{w:730,f:'600 20px sans-serif'});
+ x.strokeStyle=RED;x.lineWidth=2;x.strokeRect(50,y2+22,280,98);T(x,'HSN CODE : '+sh.hsn,62,y2+50,{f:'bold 18px sans-serif'});T(x,sh.sh,62,y2+78,{f:'bold 17px sans-serif'});T(x,'GST No. : '+sh.gstin,62,y2+106,{f:'bold 17px sans-serif'});
+ ln(x,480,y2+95,760,y2+95,1);T(x,'Signature of Customer',620,y2+120,{f:'16px sans-serif',a:'center'});ln(x,930,y2+95,1170,y2+95,1);T(x,'Signature of the Salesman',1050,y2+120,{f:'16px sans-serif',a:'center'});return c}
+function drawSlip(a,ks){const ds=ks.map(k=>a.dep[k]),d={a:ds.reduce((m,e)=>m+e.a,0),d:ds.map(e=>e.d).sort().pop()},sh=S.shop,[c,x]=base(1060);head(x,sh,'ORDER FORM',a.no,'');
+ fld(x,'Name',a.name,50,282,770);fld(x,'Date',fmt(d.d),800,282,1200);fld(x,'Address',a.addr,50,326,770);fld(x,'Purity of Gold',a.purity?(FIN[a.purity]||a.purity):'',800,326,1200);fld(x,'Ph.',a.phone,50,370,770);fld(x,'Rate of Gold',a.rate?n2(a.rate).replace('.00',''):'',800,370,1200);
+ const cs=[50,125,760,900,1190];[392,446,700].forEach(y=>ln(x,50,y,1190,y));cs.forEach(v=>ln(x,v,392,v,700));
+ [['No. of','Pieces'],['DESCRIPTION'],['Finishing'],['Making/Other','Charges']].forEach((t,j)=>t.forEach((s,m)=>LB(x,s,(cs[j]+cs[j+1])/2,(t.length>1?414:428)+m*20,{a:'center',f:'bold 15px sans-serif'})));
+ V(x,'1',90,490,{a:'center'});V(x,a.desc||'',135,490,{w:610});if(a.wt)V(x,'Approx weight '+a.wt+' g',135,530,{w:610});if(ds.length>1)V(x,'Joma: '+ds.map(e=>n2(e.a).replace('.00','')+' ('+fmt(e.d)+')').join(' + '),135,580,{w:610,f:'600 19px sans-serif'});
+ LB(x,'Gold',60,744);ln(x,115,751,520,751,1);V(x,a.gold||'',125,744,{w:390});
+ LB(x,'Advance Cash/Cheque',60,806);ln(x,300,813,760,813,1);V(x,'₹ '+n2(d.a),310,806,{f:'bold 28px sans-serif'});V(x,words(d.a),62,850,{w:700});
+ const till=a.dep.filter(e=>e.d<=d.d).reduce((m,e)=>m+e.a,0);T(x,'Total advance till date: ₹'+n2(till),800,806,{f:'bold 17px sans-serif',w:390});
+ LB(x,'Date of Delivery',60,900);ln(x,250,907,560,907,1);V(x,a.deliv?fmt(a.deliv):'',260,900);
+ T(x,sh.sh,50,950,{f:'bold 17px sans-serif'});T(x,'VAT No. : '+sh.vat,50,975,{f:'bold 17px sans-serif'});T(x,sh.closed,50,1000,{f:'bold 16px sans-serif',w:520});
+ ln(x,640,975,880,975,1);T(x,'Signature of Customer',760,1000,{f:'16px sans-serif',a:'center'});ln(x,950,975,1180,975,1);T(x,'Signature of the Salesman',1065,1000,{f:'16px sans-serif',a:'center'});return c}
+const fonts=async()=>{try{await Promise.race([Promise.all([document.fonts.load('50px Yellowtail'),document.fonts.load('50px YT')]),new Promise(r=>setTimeout(r,3000))])}catch(e){}};
+let doc=null;
+const mk=async()=>{await fonts();return doc.kind=='bill'?drawBill(S.bills[doc.i]):drawSlip(S.adv[doc.i],doc.k)};
+async function showDoc(kind,i,k){doc={kind,i,k};const c=await mk();sheet(`<div style="overflow:auto"><img id="di" alt="document" style="width:100%;display:block;background:#fff" src="${c.toDataURL('image/jpeg',.9)}"></div><div class="row" style="margin-top:12px"><button onclick="zoom()">Zoom</button><button onclick="exp('pdf')">PDF</button><button onclick="exp('jpg')">JPEG</button><button class="p" onclick="sheet()">Close</button></div>${window.Android?`<div class="row" style="margin-top:8px"><button onclick="exp('pdf',1)">Share PDF</button><button onclick="exp('jpg',1)">Share JPEG</button></div>`:''}`)}
+const showBill=i=>showDoc('bill',i),slip=(i,k)=>showDoc('slip',i,[].concat(k));
+function zoom(){const m=$('#di');m.style.width=m.style.width=='100%'?'230%':'100%'}
+function mkPdf(jpg,cw,ch){const mm=2.8346,PW=+(210*mm).toFixed(2),PH=+(210*ch/cw*mm).toFixed(2),enc=new TextEncoder(),parts=[],off=[];let len=0;const add=b=>{if(typeof b=='string')b=enc.encode(b);parts.push(b);len+=b.length};
+ add('%PDF-1.4\n');const obj=(n,body)=>{off[n]=len;add(n+' 0 obj\n'+body+'\nendobj\n')};
+ obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');obj(3,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${PW} ${PH}]/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>`);
+ off[4]=len;add(`4 0 obj\n<</Type/XObject/Subtype/Image/Width ${cw}/Height ${ch}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`);add(jpg);add('\nendstream\nendobj\n');
+ const cs=`q ${PW} 0 0 ${PH} 0 0 cm /Im0 Do Q`;obj(5,`<</Length ${cs.length}>>\nstream\n${cs}\nendstream`);
+ const xr=len;let t='xref\n0 6\n0000000000 65535 f \n';for(let n=1;n<=5;n++)t+=String(off[n]).padStart(10,'0')+' 00000 n \n';t+=`trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xr}\n%%EOF`;add(t);return new Blob(parts,{type:'application/pdf'})}
+async function mkFile(t){const c=await mk();const nm=doc.kind=='bill'?'Bill-'+S.bills[doc.i].no:'OrderSlip-'+S.adv[doc.i].no+'-'+doc.k.map(v=>v+1).join('_');const name=nm.replace(/[^A-Za-z0-9-]/g,'_')+(t=='jpg'?'.jpg':'.pdf');
+ if(t=='jpg')return{name,blob:await new Promise(r=>c.toBlob(r,'image/jpeg',.92))};
+ return{name,blob:mkPdf(Uint8Array.from(atob(c.toDataURL('image/jpeg',.92).split(',')[1]),q=>q.charCodeAt(0)),c.width,c.height)}}
+const b64=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
+async function outFile(blob,name,share){
+ if(window.Android){try{const d=await b64(blob);if(share&&Android.share)Android.share(name,blob.type,d);else Android.save(name,blob.type,d)}catch(e){msg('File save hoyni.')}return}
+ try{if(window.claude){const dl=await claude.use('downloads');if(dl){await dl.save({filename:name,data:blob});return}}}catch(e){if(e&&e.code=='declined')return}
+ try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name=='AbortError')return}
+ msg('Ei phone e file save hocche na. Link ta Chrome browser e khule abar chesta korun.')}
+async function exp(t,share){let r;try{r=await mkFile(t)}catch(e){msg('File toiri hoyni. Abar chesta korun.');return}await outFile(r.blob,r.name,share)}
+async function backup(){await outFile(new Blob([JSON.stringify({app:'dokanhisab',v:1,S,PH})],{type:'application/json'}),'DokanBackup-'+iso()+'.json')}
+let pend=null;
+function restore(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(j.app!='dokanhisab'||!j.S)throw 0;pend=j;sheet(`<h3>Data ferot</h3><p>Ei phone er ekhonkar sob data muche backup er data boshbe (${(j.S.bills||[]).length} bill, ${(j.S.items||[]).length} item, ${(j.S.adv||[]).length} advance). Thik ache?</p><div class="row"><button onclick="sheet()">Na</button><button class="p" onclick="doRestore()">Ha, ferot nin</button></div>`)}catch(e){msg('Ei file ta backup file na.')}};r.readAsText(f)}
+async function doRestore(){S=pend.S;PH=pend.PH||{};save();try{await idbDo('readwrite',o=>o.clear());for(const k in PH)await idbDo('readwrite',o=>o.put(PH[k],k))}catch(e){}location.reload()}
+render();loadPh();
+</script>
+</body>
+</html>
